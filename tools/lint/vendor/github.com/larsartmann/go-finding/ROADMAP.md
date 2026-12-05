@@ -8,7 +8,7 @@
 
 ## Current Phase: Consumer ecosystem growth
 
-**Current version:** 1.13.0 ([unreleased work](CHANGELOG.md#unreleased) will accumulate toward the next release)
+**Current version:** 1.15.1 ([unreleased work](CHANGELOG.md#unreleased) will accumulate toward the next release)
 
 v1.0.0 locked the API (2026-06-24). v1.1.0 added multi-module workspace, branded type safety, SARIF suppression round-trip, LSP data fidelity. v1.2.0 extracted `lockutil`, defragmented tests. v1.2.1 shipped 15+ correctness/security fixes, `encoding/json/v2` migration. v1.3.0 added 12 consumer-driven convenience APIs based on a full audit of 22 consumer projects. v1.4.0 added `go-error-family` integration (unified error classification), community readiness infrastructure (SECURITY.md, CODE_OF_CONDUCT.md, issue/PR templates), and retired the "zero external deps" principle in favor of a small, deliberate dependency surface. v1.4.1 eliminated all code duplication (zero clones at `-t 1`), consolidated test setup across all 4 modules, and resolved 7 pipeline lint issues. v1.5.0 shipped deterministic JSON/SARIF output, `ValidateAll` batch validation, `FlightRecorderHook` pipeline observability, and the `tagsEqual` fix for order-insensitive equality. v1.6.0 shipped `ParseConfidence`, `Template.Builder`, flight-recorder config-file integration, exported path-safety APIs (`ResolveSafePath` family), and 7 CI structural-check scripts. v1.7.0 shipped `GroupID` finding groups, per-finding fix outcomes (`ApplyWithOutcomes`/`ApplyWithReport`), per-file rollback default (ADR-016), typed outcome errors, and outcome metrics. v1.8.0 shipped `GroupID` validation, `Config.OnFixOutcome`, `FixApplier.ApplyDryRun`, `Report.GroupFindingsSorted`, `Template.WithGroupID`, unsafe-path outcome surfacing, the staticcheck fix-extension, and the release-preflight gate (sub-module go.mod drift corrected in tags). v1.9.0 shipped flight-recorder rotation + gzip, the redesign of the bench/CI gates on measured evidence, and the release-preflight self-test; v1.9.1/v1.9.2 were pipeline-verification patch releases that resurrected the GitHub Release pipeline (34-asset signed releases). v1.10.0 added the `toolsdk` sub-module (the BuildFlow provider plugin contract, migrated out of BuildFlow). v1.11.0 was a release-integrity hardening release (Release concurrency guard, preflight unpushed-commits + worktree-hygiene gates, docs version-stamp guard, erraudit gate at 0 violations across all 5 modules, correlation proximity-sort underflow fix). v1.12.0 exposed `PipelineResult.Outcomes` (per-finding fix outcomes on the pipeline result, issue #32) and fixed the flaky linter-category registry tests plus dependency-graph hygiene. v1.13.0 added `toolsdk.Trigger.NotRequires` (ownership deference) and fixed the tag-validation error message.
 
@@ -16,7 +16,7 @@ The library is production-ready and API-stable. The focus now shifts to growing 
 
 ---
 
-## v1.0.0-v1.13.0 - API lock, consumer convenience, observability, community readiness, release integrity
+## v1.0.0-v1.15.1 - API lock, consumer convenience, observability, community readiness, release integrity
 
 **Status: Released.**
 
@@ -36,6 +36,9 @@ The library is production-ready and API-stable. The focus now shifts to growing 
 - v1.11.0: Release-integrity hardening — Release workflow concurrency guard, preflight unpushed-commits + worktree-hygiene gates, docs version-stamp guard, preflight self-test `--post-tag` coverage, correlation proximity-sort underflow fix, erraudit gate at 0 violations across all 5 modules (`scripts/error-audit.sh`).
 - v1.12.0: `PipelineResult.Outcomes` (per-finding fix outcomes on the pipeline result, issue #32), flaky linter-category registry tests fixed at root cause, dependency-graph hygiene (stray requires dropped, toolsdk go directive restored).
 - v1.13.0: `toolsdk.Trigger.NotRequires` (disqualifying patterns for ownership deference), tag-validation error message states the actual charset contract.
+- v1.14.0: typed multi-edit edit lists — `Finding.Edits` + `TextEdit` (ADR #19), `EditListProvider` first in the fix chain (loud cross-file/stale-offset failures), `Summary.FilesScanned`/`SkippedModules` coverage fields, `pipeline.ResolveFlightRecorderConfig` export; the train itself produced the tag-ordering lessons now encoded in AGENTS (stamp in the tagged commit, consumer-proof before sibling tags, cmd tag at the resync commit).
+- v1.15.0: coverage-evidence release — `DetectResult` + `DetectorV2` (`RunDetect` falls back to plain `Detect` with coverage zeroed), `Report.AddDetectResult` feeds findings plus coverage into a report; pipeline dispatches every detect path through the channel.
+- v1.15.1: dependency refresh + release-infrastructure patch train (go.work ignore rules, cmd go.sum completion, golangci config convergence). Known stamp defect: the tagged artifact self-reports "1.15.0" — the v1.14.0 stamp lesson repeated; corrected post-tag and the sibling v1.15.1 tags completed the train.
 
 ---
 
@@ -55,7 +58,7 @@ This is the largest open product direction and the original motivation for the l
 
 ### Detector-level provenance channel (the RepairResult.Facts twin)
 
-`RepairResult.Facts` (#42) gives repairs a structured provenance channel; detectors have none — hosts wanting detect-side context (e.g. how many (migrator, file) pairs a go-auto-upgrade run's failure cache suppressed at detect time, the glue-era `RunRecord.FailureCacheSuppressed` telemetry) must string-match Description or lose the data. Shape idea: an additive, non-gating annotations channel on the detect output, mirroring the Facts contract (describe the run, never claim its effect). Trigger: a second consumer needing detect-side context, or the go-auto-upgrade switch-over's detect-side telemetry delta being judged material (raised 2026-10-11; owner decision pending).
+`RepairResult.Facts` (#42) gives repairs a structured provenance channel; detectors have none — hosts wanting detect-side context (e.g. how many (migrator, file) pairs a go-auto-upgrade run's failure cache suppressed at detect time, the glue-era `RunRecord.FailureCacheSuppressed` telemetry) must string-match Description or lose the data. Shape idea: an additive, non-gating annotations channel on the detect output, mirroring the Facts contract (describe the run, never claim its effect). Trigger: a second consumer needing detect-side context, or the go-auto-upgrade switch-over's detect-side telemetry delta being judged material (raised 2026-10-11; owner decision pending). **Triage 2026-11-08 (T42): PARKED** — stays idea-only until one of the two named triggers fires; no consumer demand signal has arrived since it was raised.
 
 ### Language expansion
 
@@ -101,6 +104,8 @@ Each would live in its own subpackage to keep language-specific dependencies out
 
 Launch-track nice-to-haves consciously parked (2026-09-23 docs sweep): social preview image, GitHub Discussions, profile pin, FUNDING.yml, post-launch retro — revisit on an adoption signal.
 
+Release-ecosystem nice-to-haves consciously parked (2026-11-08 routing from the 2026-09-23 status reports): OpenSSF Scorecard baseline, GoReleaser release-notes template review, milestone automation (auto-create next milestone), release dashboard one-liner (5 modules' tag vs proxy), stress-gate sharding/profile, registry targeted `-count=200` CI job — revisit on an adoption/ops signal.
+
 ### FlightRecorder future directions
 
 The FlightRecorder feature (`pipeline/flight_recorder.go`) is shipped with config-file integration (`FlightRecorderFileConfig` + `ResolveFlightRecorder()`).
@@ -138,7 +143,7 @@ event-based; the date exists so the decision cannot silently rot).
 
 ### Hardening (owner decisions pending)
 
-These are known design tensions deferred because they require breaking changes. Concrete designs from the [data-model review](docs/reviews/archived/2026-07-18_21-10_data-model-review.html).
+These are known design tensions deferred because they require breaking changes. Concrete designs from the [data-model review](docs/reviews/archived/2026-07-18_21-10_data-model-review.html). Spike agenda: [docs/planning/2026-11-08_v2-design-spike-agenda.md](docs/planning/2026-11-08_v2-design-spike-agenda.md) (decision-per-item format; every item ends CHANGE/KEEP/REJECT).
 
 - **Position zero-value** - `Position{}` has `Offset=0` (valid byte 0), not "unset" (`position.go:33-38`: 0=unset for Line/Column, -1=unset for Offset). Resolved pragmatically in v0.9.0 with `-1` sentinel, but a type-safe redesign using `Option[T]` generic helpers is still on the table for v2.0.
 - **`Range.End` zero-value ambiguity** - same class of issue as Position.
@@ -160,6 +165,14 @@ session that raised it.
 - ~~**v1.13.0 completion vs v1.14.0 fold-in**~~ **RESOLVED 2026-09-23: completed.** The module proxy had already fetched core + toolsdk v1.13.0 (public since 09-22), so folding was impossible without a retract. All 5 tags exist at 450824e with GitHub Releases (Latest = v1.13.0, full GoReleaser assets); proxy + consumer-compat verified for all 5 modules; version-drift green. The multi-edit feature ships in v1.14.0. Execution record: the plan's annotation log (2026-09-23 17:00-19:30 entry).
 - **`ApplySimpleFixes` philosophy** — keep refusing multi-edit findings (current: safe, points users at the pipeline `FixApplier`) or teach it byte-level application so the no-pipeline path is also lossless? (§g/3, same report.)
 - **`art-dupl-report.html` policy** — the generated art-dupl report is tracked and churns ~800 lines of diff per run. Keep committing it, gitignore it, or commit only at milestones? (Raised in `docs/status/archived/2026-09-23_03-16_art-dupl-dedup-pass-session-status.md` §g/1.)
+- **Launch comms mode** — DECIDED 2026-11-08 (T23): quiet-maintenance until the
+  v1.16.0 train, then a launch refresh. Rationale: the v1.15.1 binaries
+  self-report a stale version (disclosed defect), so announcing now would
+  spotlight a defective artifact; the refresh lands with stamp-correct
+  artifacts, the coverage-channel selling (README + ADR #20 + guide), and
+  LAUNCH3/4 (Awesome Go + homebrew tap) in place. The draft in
+  `docs/brainstorming/launch-announcement-draft.md` gets its rewrite at that
+  train, not before. (Raised in `docs/status/archived/2026-10-12_15-10_v1.15.0-release-train-complete_status.md` §g/2.)
 
 ---
 

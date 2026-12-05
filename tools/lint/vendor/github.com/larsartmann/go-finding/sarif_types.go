@@ -61,8 +61,9 @@ type sarifLog struct {
 
 // sarifRun represents a single analysis run in a SARIF log.
 type sarifRun struct {
-	Tool    sarifTool     `json:"tool"`
-	Results []sarifResult `json:"results"`
+	Tool       sarifTool      `json:"tool"`
+	Results    []sarifResult  `json:"results"`
+	Properties map[string]any `json:"properties,omitempty"`
 }
 
 // sarifTool defines the static analysis tool that generated the results.
@@ -85,7 +86,7 @@ type sarifDriver struct {
 // The coercion between these two representations is centralized in
 // sarifProperties() (export) and applySarifProperties() (import).
 type sarifResult struct {
-	RuleID       string             `json:"ruleId"`
+	RuleID       RuleName           `json:"ruleId"`
 	Level        string             `json:"level"`
 	Message      sarifMessage       `json:"message"`
 	Locations    []sarifLocation    `json:"locations"`

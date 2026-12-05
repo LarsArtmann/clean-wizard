@@ -5,7 +5,7 @@ A Go library providing a unified data model and pipeline for static analysis too
 [![CI](https://github.com/larsartmann/go-finding/actions/workflows/ci.yml/badge.svg)](https://github.com/larsartmann/go-finding/actions/workflows/ci.yml)
 [![Go Reference](https://pkg.go.dev/badge/github.com/larsartmann/go-finding.svg)](https://pkg.go.dev/github.com/larsartmann/go-finding)
 [![codecov](https://codecov.io/gh/larsartmann/go-finding/branch/master/graph/badge.svg)](https://codecov.io/gh/larsartmann/go-finding)
-[![Go Version](https://img.shields.io/badge/Go-1.26+-00ADD8?logo=go)](https://go.dev/)
+[![Go Version](https://img.shields.io/badge/Go-1.27+-00ADD8?logo=go)](https://go.dev/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 ## Why
@@ -18,6 +18,7 @@ Each tool invents its own types for findings. There is no standardized way to ap
 
 - **Unified Finding type** — Common model for all static analysis tools
 - **Pipeline** — Automated detect → triage → fix → verify loop with retry, partial success, and observability hooks
+- **Coverage evidence** — Know whether a detector actually SAW your code: `DetectorV2` reports files scanned and modules skipped, so "0 findings" becomes checkable instead of ambiguous. See [Detector Coverage Guide](docs/guides/detector-coverage.md).
 - **SARIF 2.1.0** — Standard interchange format for CI/CD integration
 - **LSP diagnostics** — IDE integration out of the box
 - **Flight recorder** — Go execution trace capture for pipeline diagnostics, with slow-stage auto-snapshot and manual checkpoints. See [FlightRecorder Guide](docs/guides/flight-recorder.md).
@@ -53,7 +54,7 @@ Each module is an independent Go module and is versioned with its own git tag:
 
 | Module   | Import path                                        | Tag                 |
 | -------- | -------------------------------------------------- | ------------------- |
-| Core     | `github.com/larsartmann/go-finding`                | `v1.15.0`           |
+| Core     | `github.com/larsartmann/go-finding`                | `v1.15.1`           |
 | Pipeline | `github.com/larsartmann/go-finding/pipeline`       | `pipeline/v*`       |
 | Analysis | `github.com/larsartmann/go-finding/analysis`       | `analysis/v*`       |
 | Tool SDK | `github.com/larsartmann/go-finding/toolsdk`        | `toolsdk/v*`        |
@@ -378,6 +379,24 @@ detector := finding.NewToolAdapter("staticcheck",
 )
 ```
 
+### DetectorV2: report coverage, not just findings
+
+Wrap your detector with `DetectV2` so hosts can verify the tool actually
+scanned the tree (v1-only detectors keep working — `RunDetect` falls back):
+
+```go
+func (l *myLinter) DetectV2(ctx context.Context) (finding.DetectResult, error) {
+	findings, files, skipped, err := l.scan(ctx)
+	if err != nil {
+		return finding.DetectResult{}, err
+	}
+	return finding.DetectResult{Findings: findings, FilesScanned: files, SkippedModules: skipped}, nil
+}
+// report.AddDetectResult(res) accumulates filesScanned across detectors.
+```
+
+Full contract (v1 fallback semantics, host integration): [docs/guides/detector-coverage.md](docs/guides/detector-coverage.md).
+
 ### CategoryForLinter
 
 70+ built-in linter→category mappings:
@@ -505,7 +524,7 @@ This project follows [Semantic Versioning](https://semver.org/). The API has bee
 The current version is available programmatically:
 
 ```go
-fmt.Println(finding.Version) // "1.15.0"
+fmt.Println(finding.Version) // "1.15.1"
 ```
 
 ## Documentation
@@ -523,6 +542,7 @@ fmt.Println(finding.Version) // "1.15.0"
 | [docs/guides/fix-engine.md](docs/guides/fix-engine.md)                           | Fix engine patterns (providers, edits, conflicts)        |
 | [docs/guides/fix-providers.md](docs/guides/fix-providers.md)                     | Writing custom fix providers                             |
 | [docs/guides/finding-groups.md](docs/guides/finding-groups.md)                   | Grouping related findings via SARIF/LSP                  |
+| [docs/guides/detector-coverage.md](docs/guides/detector-coverage.md)             | Coverage evidence: DetectorV2, DetectResult, RunDetect   |
 | [docs/guides/flight-recorder.md](docs/guides/flight-recorder.md)                 | Pipeline trace flight recorder                           |
 | [docs/guides/configuration.md](docs/guides/configuration.md)                     | CLI flags, YAML/JSON config, precedence                  |
 | [docs/guides/troubleshooting.md](docs/guides/troubleshooting.md)                 | Common errors and fixes                                  |
