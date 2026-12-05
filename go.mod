@@ -4,36 +4,36 @@ go 1.27
 
 require (
 	charm.land/huh/v2 v2.0.3
-	charm.land/lipgloss/v2 v2.0.6
+	charm.land/lipgloss/v2 v2.1.1
 	charm.land/log/v2 v2.0.1
 	github.com/Azure/go-workflow v0.1.13
-	github.com/LarsArtmann/go-business-rules/v2 v2.2.0
+	github.com/LarsArtmann/go-business-rules/v2 v2.2.1
 	github.com/caarlos0/env/v6 v6.10.1
 	github.com/cenkalti/backoff/v4 v4.3.0
-	github.com/charmbracelet/fang v1.0.0
+	github.com/charmbracelet/fang v1.0.1
 	github.com/dustin/go-humanize v1.1.0
 	github.com/go-resty/resty/v2 v2.17.2
 	github.com/knadh/koanf/parsers/yaml v1.1.1
 	github.com/knadh/koanf/providers/file v1.2.1
 	github.com/knadh/koanf/v2 v2.4.1
-	github.com/larsartmann/go-atomic-write v0.6.2
+	github.com/larsartmann/go-atomic-write v0.7.0
 	github.com/larsartmann/go-error-family v0.12.0
-	github.com/larsartmann/go-finding v1.15.1
+	github.com/larsartmann/go-finding v1.16.0
 	github.com/larsartmann/go-finding/pipeline v1.15.1
 	github.com/larsartmann/go-output v0.38.7
 	github.com/larsartmann/go-output/daghtml v0.38.7
 	github.com/larsartmann/go-output/graph v0.38.7
 	github.com/larsartmann/go-output/nom v0.38.7
 	github.com/larsartmann/go-output/tui v0.38.7
-	github.com/larsartmann/linter-autoconfigure-sdk v0.8.1
+	github.com/larsartmann/linter-autoconfigure-sdk v0.9.0
 	github.com/maypok86/otter/v2 v2.4.0
-	github.com/onsi/ginkgo/v2 v2.34.0
+	github.com/onsi/ginkgo/v2 v2.35.0
 	github.com/onsi/gomega v1.44.0
 	github.com/samber/do/v2 v2.1.0
 	github.com/spf13/cobra v1.10.2
 	github.com/stretchr/testify v1.12.1
-	golang.org/x/sys v0.49.0
-	golang.org/x/term v0.47.0
+	golang.org/x/sys v0.50.0
+	golang.org/x/term v0.48.0
 	golang.org/x/time v0.16.0
 	gopkg.in/yaml.v3 v3.0.1
 )
