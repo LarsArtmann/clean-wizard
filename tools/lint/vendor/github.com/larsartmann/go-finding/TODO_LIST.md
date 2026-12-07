@@ -3,82 +3,89 @@
 > Short-term, actionable, bounded work items, verified against the actual code.
 > Completed items live in [CHANGELOG.md](CHANGELOG.md).
 > Long-term ideas and deferred breaking changes live in [ROADMAP.md](ROADMAP.md).
-> Owner questions (ApplySimpleFixes philosophy, brew/nix, report policy)
-> live in [ROADMAP.md](ROADMAP.md) "Open questions" — not here.
+> Owner questions (ApplySimpleFixes philosophy, brew/nix, report policy,
+> tag-gating policy, launch comms mode) live in [ROADMAP.md](ROADMAP.md)
+> "Open questions" — not here.
 
-> **Rebuilt 2026-09-23 (evening)** after the whole-list execution round: the
-> v1.13.0 train was COMPLETED (all 5 tags + GitHub Releases, Latest = v1.13.0,
-> proxy + consumer-compat verified), issue #36 closed, the release-integrity
-> gates landed (changelog-drift, README version sweep, CI nix job,
-> consumer-compat job, one-tag-per-push procedure, 5-tag preflight), the
-> testing bundle landed (99% root coverage, fuzz campaigns, ordering/conflict
-> pins), GOEXPERIMENT=jsonv2 was dropped (json/v2 GA in Go 1.27), and the four
-> planned consumer filings resolved without filing (two claims verified stale,
-> one fixed directly in go-business-rules 431d8cd, art-dupl GAP-2 already
-> filed as #1). Execution record: the annotation log in
-> `docs/planning/2026-09-23_15-01_SUPERB-pareto-plan-release-truth-and-gates.md`.
->
-> **Updated 2026-09-27:** dependabot train resolved (#37 merged; #38's go.work
-> floor + vendorHash fixed and merged — all 5 modules now on the bumped deps
-> with `go 1.27.1`; #39 superseded), the `.goreleaser.yml` nix-pipe
-> `{{binary}}` template bug is FIXED (renders as `{{ .Binary }}`; drop
-> `--skip=nix` from the local procedure after the next successful render),
-> consumer-compat now `go vet`s every resolved library module, the fuzz
-> campaigns' corpus entries are committed as seeds (145 across
-> FuzzEditListProvider/FuzzTextEditValidate/FuzzParseLSPDiagnosticTags),
-> pkg.go.dev v1.13.0 pages render-verified (core + pipeline), the sampling
-> NO-GO backstop review date is set (2027-01-31), the stale
-> hierarchical-errors clone question resolved itself (directory gone), and
-> pre-push-verify gained a `/mnt/buildcache` df guard.
+> **Rebuilt 2026-11-08** (docs-health AUDIT: all non-archived 2026-0* reports
+> annotated + archived; harvested from the 2026-09-23 reports, the SUPERB
+> pareto plan log, and the 2026-10-12 v1.15.0 train report §f). The v1.15.1
+> train was COMPLETED same-day (version.go stamp fixed post-tag, sibling
+> tags pipeline/analysis/cmd at v1.15.1 with green Release runs, cmd
+> resynced at 720eb6d); sigstore signing is RESTORED (17 `.sigstore.json`
+> bundles on v1.15.0 and v1.15.1 — the 09-27 row closed); toolsdk/v1.16.0
+> shipped complete with its GitHub Release (its TODO section closed);
+> master CI is green again after 4 days red (incomplete go.sums + stamp).
 
 ---
 
-## 🔴 HIGH Priority — next train (v1.14.0) & gates that need a tag
+## 🔴 HIGH Priority — release integrity & next-train blockers
 
-| Task                                                                                                    | Impact | Effort | Notes                                                                                                                                                                                                                                                      |
-| ------------------------------------------------------------------------------------------------------- | ------ | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Cut the v1.14.0 train for the multi-edit feature (Edits, EditListProvider, ResolveFlightRecorderConfig) | Crit   | L      | DONE 2026-10-11: pipeline/analysis tagged at 9c675c7 (pre-DetectorV2, consumer-proven against published core v1.14.0), cmd tagged at the resync commit 13cc091 so `go install` ships the new engine; master CI 20/20 green for the first time since Oct 5. |
-| CLI: delegate `flightRecorderFileConfig.resolve()` to `pipeline.ResolveFlightRecorderConfig`            | Med    | S      | Prepared design in place; UNBLOCKED — pipeline/v1.14.0 tagged 2026-10-11. Kills the duration-parse split brain; wording family then unified via the pinned pipeline messages.                                                                              |
-| Restore sigstore signing on the next workflow-run release train                                         | Med    | S      | v1.13.0 shipped WITHOUT `.sigstore.json` bundles (recovery release ran GoReleaser locally where cosign keyless has no OIDC). Checksums.txt is unsigned too.                                                                                                |
-| erraudit T13/T14 migration onto tagged analysis/pipeline APIs 🔒(after v1.14.0)                         | High   | M      | Blocked on the Edits bridge being TAGGED (not in v1.13.0). Also file the upstream erraudit issue: `nolint-audit` false-reports type-aware directives as stale (verified 2026-09-23, 24/24).                                                                |
-| Build `scripts/release-train.sh` + post-release verification (T11)                                      | Med    | L      | The prep→verify→tag→serialized-push→rerun→resync→postflight sequence ran manually three times now; encode it (proxy ×5, clean-dir `go get` ×5, assets, pkg.go.dev backoff).                                                                                |
+| Task                                                                                                                                              | Impact | Effort | Notes                                                                                                                                                                                                                                             |
+| ------------------------------------------------------------------------------------------------------------------------------------------------- | ------ | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Corpus drain batch 1: sample 10 April-era archived reports; annotate-resolve via the docs-health emit-keys flow, then lower the audit_max ratchet | Medium | XL     | 35 April files in docs/status/archived/; 327 pre-canon items total (audit_max ratchet 340 only lets the count fall). NOT STARTED 2026-11-08 (session budget; a half-annotated file breaks the annotate gate, so partial work is worse than none). |
+| Make erraudit CI-wirable: make the erraudit repo public or vendor the binary                                                                      | Med    | M      | The gate has had no CI home for months (private repo blocks `go install` on runners). (10-12 f35.)                                                                                                                                                |
 
-## toolsdk/v1.16.0 train — fixes on master since 10429a5 (updated 2026-10-11)
+## 🔒 Owner-gated decisions (block gates or releases)
 
-| Task                                                                                                               | Impact | Effort | Notes                                                                                                                                                                                                                                                                  |
-| ------------------------------------------------------------------------------------------------------------------ | ------ | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Push master (8+ commits: #44/#43/#42 fixes, `Spec.Outputs`, dryrun tests, docs)                                    | Crit   | S      | Nothing is consumable until pushed; verify a ci.yml run exists for the pushed SHA (one-push-one-event gotcha).                                                                                                                                                         |
-| Verify downstream spec compatibility BEFORE tagging — DONE 2026-10-11                                              | —      | —      | All 12 blank-imported BuildFlow specs pass the new `Trigger.Validate` (resolved from go-finding master via BuildFlow `tools/go.mod` replace). One dirty spec found and fixed in its own repo: oxlint-auto-configure `Language: "javascript"` → `"js"` (startup panic). |
-| Cut toolsdk/v1.16.0: release-preflight `--bench --stress`, stress `ginkgo -r --race --repeat=20`, one-tag-one-push | Crit   | M      | Carries: Trigger validation (#44), typed accessors (#43), `RepairResult.ModifiedFiles`/`Facts` (#42), `Spec.Outputs` (write contract, consumed by BuildFlow's DAG edge derivation), `DryRunFromContext` nil-context fix, round-trip fidelity + dryrun tests.           |
-| Correct the "11 specs" figure issue #44 carries (actual: 12)                                                       | Low    | S      | Re-derived from BuildFlow `tools/providers/sdk_imports.go` on 2026-10-11; correct in the close comment or release notes.                                                                                                                                               |
-| Post-tag: proxy `go get` verification + pkg.go.dev render check for toolsdk/v1.16.0                                | Med    | S      | Standard train tail; consumer bumps (BuildFlow drops its `../go-finding/toolsdk` replace + deletes the `legacyWriteContracts` shim once go-auto-upgrade declares `Outputs`).                                                                                           |
-| Add toolsdk to preflight's GOWORK=off build/tidy loops (script skips it today)                                     | Low    | S      | AGENTS.md documents the manual workaround; fix the script instead.                                                                                                                                                                                                     |
+| Decision                                                                            | Why it blocks                                                                                                                               | Notes |
+| ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
+| Tag-gating policy: DECIDED 2026-11-08 - documented exception, NOT phase-aware gates | Gates stay strict; the phased-CI-red interpretation table lives in docs/release-procedure.md. Gate code untouched.                          |       |
+| Toolsdk versioning: DECIDED 2026-11-08 - INDEPENDENT, keep                          | Preflight false positives documented with the sub-module-only recipe (release-procedure.md); toolsdk joined the preflight build/tidy loops. |       |
+| Dependabot gomod config: DECIDED 2026-11-08 - collapsed to `/`                      | Root PRs cover all modules; per-module labels dropped.                                                                                      |       |
+| Branch protection contexts: DECIDED 2026-11-08 - wrapper jobs fix it in-repo        | test/lint aggregates satisfy the bare contexts; PRs are no longer structurally unmergeable. Admin-merge remains the direct-push path.       |       |
+| codecov branch: DECIDED 2026-11-08 - DELETED                                        | Fix already on master; PR #2 was closed/superseded; the branch carried only daemon noise.                                                   |       |
+| Launch comms mode: DECIDED 2026-11-08 - quiet-maintenance until the v1.16.0 train   | Announcement rewrite rides the train with stamp-correct artifacts + LAUNCH3/4 (see ROADMAP).                                                |       |
 
-## 🟠 HIGH-MED Priority — follow-ups & ecosystem
+## 🟠 HIGH-MED Priority — ecosystem & docs
 
-| Task                                                       | Impact | Effort | Notes                                                                                                                                                                      |
-| ---------------------------------------------------------- | ------ | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Opportunistic consumer bumps beyond the leads              | Low    | Med    | go-linter-sdk + golangci-lint-auto-configure are on v1.13.0 (done); the remaining v1.8.0-era rows bump per consumer. gomend + licenseforge stay blocked upstream (#1/#46). |
-| Watch erraudit upstream for the nolint-audit staleness fix | Low    | Low    | Once fixed, the advisory listing in `scripts/error-audit.sh --nolint-audit` becomes usable as a removal oracle again.                                                      |
-| Re-check library-policy after hook issue #74 resolves      | Low    | Low    | #74 still OPEN (verified 2026-09-23).                                                                                                                                      |
-| Diet AGENTS.md under 220 lines (go-structure-linter gate)  | Med    | Med    | 283 lines vs max 220 (2026-10-11): move bulk (e.g. the Key Files table) to docs/ and keep pointers. Each cut needs a memory-loss check — curated context, not filler.      |
+| Task                                                                                                                 | Impact | Effort | Notes                                                                                                                                                                                                          |
+| -------------------------------------------------------------------------------------------------------------------- | ------ | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Render-verify the nix pipe LIVE on the next train, then retire --skip=nix                                            | Low    | S      | SNAPSHOT render proof exists (2026-11-08: goreleaser snapshot wrote dist/nix/pkgs/go-finding/default.nix; config now skip_upload=true after the nur-packages 404 fix). LIVE runner render remains train-gated. |
+| Consumer bumps: remaining 21 repos already on core v1.15.1 (2026-11-08 sweep); next batch is opportunistic per train | Low    | Med    | clean-wizard + md-go-validator bumped to v1.15.1 this session; ecosystem.md carries the fresh pin table.                                                                                                       |
 
-## 🟡 MEDIUM Priority — testing & code quality
+## 🟡 MEDIUM Priority — docs & testing quality
 
-| Task                                                                                 | Impact | Effort | Notes                                                                                                                                                                                           |
-| ------------------------------------------------------------------------------------ | ------ | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Dependabot watch: gomega bumps merged; pin-vs-dependabot decision for actions/* SHAs | Low    | Low    | #25 merged; sbom bump was manual review.                                                                                                                                                        |
-| Periodic `/mnt/buildcache` hygiene                                                   | Low    | Low    | The shared GOCACHE hit 100% (167G) and broke every build; `go clean -cache` recovered. A df guard (<5 GiB = FAIL) now runs in pre-push-verify (2026-09-27); a periodic prune/cron remains open. |
+| Task                                                           | Impact | Effort | Notes                                                                                                                                                         |
+| -------------------------------------------------------------- | ------ | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Watch erraudit upstream for the nolint-audit staleness fix     | Low    | Low    | Once fixed, `scripts/error-audit.sh --nolint-audit` becomes a usable removal oracle again.                                                                    |
+| Re-check library-policy after hook issue #74 resolves          | Low    | Low    | #74 still OPEN (verified 2026-09-23).                                                                                                                         |
+| Dependabot watch: actions/* SHA pin-vs-bot decision            | Low    | Low    | Standing watch.                                                                                                                                               |
+| DetectorV2 docs: cross-link go-linter-sdk's `docs/ADOPTION.md` | Low    | Low    | Fleet docs synergy: the consumer repo's adoption report shows real DetectorV2 coverage evidence. Routed from go-linter-sdk 07-40 report item 44 (2026-11-19). |
 
-## 🟢 LOW Priority — launch & product
+## 🟢 LOW Priority — launch & hygiene
 
-| Task                                                                      | Impact | Effort | Notes                                                                                                                                 |
-| ------------------------------------------------------------------------- | ------ | ------ | ------------------------------------------------------------------------------------------------------------------------------------- |
-| Submit Awesome Go entry (LAUNCH3)                                         | Med    | Low    | Entry text ready in `docs/brainstorming/launch-announcement-draft.md` (finalized 2026-09-23); needs an awesome-go fork + PR. 🔒 owner |
-| Create `LarsArtmann/homebrew-tap` + `HOMEBREW_TAP_GITHUB_TOKEN` (LAUNCH4) | Med    | S      | goreleaser brews section renders but ships `skip_upload: true` until the tap repo + secret exist. ROADMAP open question. 🔒 owner     |
-| CONTRIBUTING / release-runbook page for public audience                   | Low    | Med    | Release procedure is internal-facing.                                                                                                 |
-| v2.0 design spike session                                                 | Low    | High   | Parked in [ROADMAP.md](ROADMAP.md) "Hardening": Position sentinel, FixStrategy union, TagSet, sub-structs.                            |
-| Sampling NO-GO review date (e.g. 2027-01 calendar entry)                  | Low    | Low    | DONE 2026-09-27: backstop date 2027-01-31 set in ROADMAP.                                                                             |
+| Task                                                                                                                                                 | Impact | Effort | Notes                                                                                                                                                                                                         |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------- | ------ | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Submit Awesome Go entry (LAUNCH3) — owner fork + PR; needs owner go on external comms — owner fork + PR                                              | Med    | Low    | Entry text ready in `docs/brainstorming/launch-announcement-draft.md`. 🔒 owner.                                                                                                                              |
+| LAUNCH4: tap repo EXISTS (public); verify `HOMEBREW_TAP_GITHUB_TOKEN` secret exists + flip `homebrew_casks.skip_upload` off                          | Med    | S      | goreleaser brews section renders but ships `skip_upload: true`. ROADMAP open question. 🔒 owner.                                                                                                              |
+| v2.0 design spike SESSION (agenda written: docs/planning/2026-11-08_v2-design-spike-agenda.md)                                                       | Low    | High   | Parked in [ROADMAP.md](ROADMAP.md) "Hardening": Position sentinel, FixStrategy union, TagSet, sub-structs.                                                                                                    |
+| `scripts/pre-push-verify.sh`: include shellcheck-gate + version-lattice in its structural list                                                       | Low    | S      | New gates from 2026-11-08 are preflight-wired but not yet in the pre-push battery. (2026-11-08 12:48 self-critique f/42.)                                                                                     |
+| erraudit master-side pin bump: merge cmdguard-v5 or cherry-pick c78b8db5 so default-branch consumers stop seeing analysis v1.14.0 / pipeline v1.15.0 | Medium | S      | Bump commit lives on cmdguard-v5 only; branch carries its own pre-existing nix breakage (unmapped cmdguard/v5 flake input). (repo: erraudit) (2026-11-08 15:52 self-critique f/7.)                            |
+| `verify-compare-links.sh --changed` mode: verify only compare pairs touched by the diff, for PR usage                                                | Low    | S      | Full sweep is 76 pairs; PR-relevant subset is small. (2026-11-08 15:52 self-critique f/24.)                                                                                                                   |
+| `release-train.sh postflight`: add a GitHub Release NOTES presence check alongside the assets count                                                  | Low    | S      | Assets are counted; the notes body is not verified. (2026-11-08 15:52 self-critique f/26.)                                                                                                                    |
+| `go-worksum-check.sh --sync`: auto-restore the tampered files on failure instead of leaving the tree dirty                                           | Low    | S      | Current FAIL leaves the corrected files in-tree for manual review; a restore flag would make re-runs clean. (2026-11-08 15:52 self-critique f/30.)                                                            |
+| release-procedure files-to-gates map: add the throwaway-local-tag goreleaser snapshot trick row                                                      | Low    | S      | The trick is documented in the recovery recipe; the map table should name it for release-publish changes. (2026-11-08 15:52 self-critique f/41.)                                                              |
+| Detached long-gate runner (nohup + log + verdict line) for local stress/bench                                                                        | Low    | S      | An interrupted poll killed a stress gate once (10-12 d4/e4).                                                                                                                                                  |
+| Watchdog: docs-only-SHA awareness (paths-ignore) so it stops crying wolf                                                                             | Low    | S      | `scripts/ci-watchdog.sh` FAILs on any docs-only HEAD SHA because ci.yml paths-ignore suppresses runs BY DESIGN; teach it to skip docs-only diffs. (2026-11-08 15:52 self-critique f/12.)                      |
+| go-structure-linter ≤220 gate: verify the dieted AGENTS passes it                                                                                    | Low    | S      | The diet TODO row cited this consumer as the gate; the diet landed at exactly 220 but the consumer gate was never run against it. (15:52 self-critique f/16.)                                                 |
+| Confirm clean-wizard + md-go-validator post-bump CI runs green                                                                                       | Low    | S      | Bumps d2efd2c / c7fc05a pushed 2026-11-08, suite-green locally; their own CI runs not verified after push. (15:52 self-critique f/17.)                                                                        |
+| Pin the goreleaser version in the flake devShell to match CI resolution                                                                              | Low    | S      | Local `goreleaser check` may resolve a different minor than CI's `~> v2`; schema availability already differed once (homebrew_formulas is 2.20-only). (15:52 f/18.)                                           |
+| compat `--head` CI step: add wall-time budget line                                                                                                   | Low    | S      | Five at-HEAD consumer legs run sequentially in one step; budget it explicitly like the benchmark job. (15:52 f/19.)                                                                                           |
+| shellcheck-gate as its own ci.yml job                                                                                                                | Low    | S      | Currently preflight-local (SKIP-aware) + devShell; CI lint job does not run it. (15:52 f/28.)                                                                                                                 |
+| Investigate the daemon fmt mechanism behind the strike-marker mangle                                                                                 | Medium | M      | ~470 rows mangled 2026-11-08 ~12:35 (`~~` pulled into cell 1, committed `8f23049`+); writer unproven (own `nix fmt` reported 0 changed). Find the writer, disable or pin it. (15:52 self-critique d/6, f/45.) |
+| Strict docs-gates annotate in CI (catches the G/uniform strike class)                                                                                | Low    | S      | The battery tolerate-vs-standalone-strict difference let the mangle sit committed until a local standalone run caught it. (15:52 f/46.)                                                                       |
+| compat debug dump: prove the facility with an intentionally broken leg                                                                               | Low    | S      | The COMPAT_DEBUG dump was path-fixed but never exercised against a real failure. (15:52 f/47.)                                                                                                                |
+| `docs/key-files.md`: freshness-gate token alignment for the tooling section                                                                          | Low    | S      | The 2026-11-08 tooling table is new; confirm harvest tokens stay aligned when reports reference it. (15:52 f/49.)                                                                                             |
+
+## Standing watches (checked each session, not actionable tasks)
+
+| Watch                              | Where it bites                                                            | Last checked                   |
+| ---------------------------------- | ------------------------------------------------------------------------- | ------------------------------ |
+| library-policy hooks issue #74     | consumer build breakage; blocks that repo's bumps                         | 2026-11-08                     |
+| Dependabot Updates scheduled run   | updater-infra failures (the 2026-09-27 GITHUB_REGISTRIES_PROXY class)     | 2026-11-08 (green since Nov 1) |
+| erraudit upstream behavior changes | the error-audit gate's verdicts (see AGENTS nolint-audit re-verification) | 2026-11-08                     |
+| CI-event watchdog scheduled run    | master red / silent CI drop (runs every 30 min; red X = the alert)        | live                           |
 
 ---
 

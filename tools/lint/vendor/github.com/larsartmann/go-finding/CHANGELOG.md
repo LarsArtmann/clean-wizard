@@ -14,11 +14,76 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Nothing yet.
+- **Run-level SARIF propertyBag** (`runs[].properties`, SARIF 2.1.0 §3.10.1):
+  `Report.SetRunProperty(key, value)` records per-run metadata once — an
+  enforcement posture, a scan root, a tool version tag — instead of copying
+  it onto every result, and `RunPropertiesFromSARIF` reads the bag back on
+  import (LarsArtmann/go-finding#53). `omitempty` when unset: zero output
+  diff for producers that never call the setter; the `map[string]any`
+  boundary stays confined to the SARIF layer per the doctrine comment.
+
+### Changed
+
+- CI lint stack raised to v2.15.0 (action `version:` pin, was v2.14.0; the rationale comment now matches), with the errorfamily `wrapcheck` exemption added to `.golangci.yml` (`- go-error-family.` import-path sig — the fleet convention; v2.15's signature-based wrapcheck otherwise flags errorfamily constructors as unwrapped externals). Verified green locally with the v2.15.0 binary across the root and the analysis, pipeline, and toolsdk sub-modules.
 
 ### Fixed
 
-- Nothing yet.
+- **Release workflow no longer fails after publishing (v1.15.1 run
+  41863470480 class)** — the goreleaser nixpkgs pipe targeted
+  `LarsArtmann/nur-packages`, which does not exist, so every release run
+  died with `nixpkgs: could not get default branch: 404` AFTER the assets
+  were published (the run went red on a shipped release; the earlier
+  cosign-action theory was wrong — the installer and all 17 signatures
+  succeeded). `nix.skip_upload` is now `true` (the formula still renders to
+  `dist/nix/`); the deprecated `brews` pipe migrated to `homebrew_casks`
+  and `archives.format_overrides` to the current `formats` list
+  (`goreleaser check` clean, snapshot render verified).
+
+- **Completed the missing `/go.mod` hash lines in the sub-module `go.sum`
+  files** (pipeline, analysis, toolsdk; cmd was completed in the v1.15.1
+  tagged commit). The dependency-bump commits (9bae0ba, 4398a6f) wrote
+  zip-hash-only entries, so cold-cache CI builds failed with `missing
+  go.sum entry for go.mod file` (`module-isolation` job) and `go work sync`
+  materialized divergent indirect requires on its second pass
+  (`go-work-sync` job).
+
+- **v1.15.1 stamp + train completion** — version.go bumped to 1.15.1 (the
+  tagged artifact self-reports "1.15.0": the bump missed the tagged commit,
+  repeating the v1.14.0 stamp lesson) and all sibling requires moved to
+  core v1.15.1. The pipeline/analysis/cmd tags at v1.15.1 complete the
+  train after this commit.
+
+## [1.15.1] - 2026-11-04
+
+Patch train: dependency refresh and release-infrastructure fixes. No API
+changes. Known stamp defect: the tagged artifact self-reports
+`finding.Version` "1.15.0" — the version bump missed the tagged commit
+(the v1.14.0 stamp lesson repeated); corrected on master post-tag.
+Sibling v1.15.1 tags (pipeline, analysis, cmd) complete the train.
+
+### Added
+
+- **`finding.Relativize`**: rewrites findings whose `Position.File` is an
+  absolute path under a given root into root-relative slash paths and
+  regenerates their IDs, making IDs checkout-independent — the CLI lane
+  (relative target) and the SDK/orchestrator lane (absolute working
+  directory) now produce the same ID for the same source fact, and IDs stop
+  embedding host paths like `/home/...`. Pure copy semantics (input slice
+  untouched); already-relative and outside-root paths pass through
+  unchanged; line-0 hash IDs regenerate to host-stable hashes.
+  `GenerateID` now documents that IDs inherit the caller's path form and
+  points at `Relativize` (issue #47).
+
+### Fixed
+
+- **go.work committed with correct ignore rules and the cmd/go-finding
+  go.sum completed** — the resync state that the v1.15.1 tag carries
+  (49669e3).
+- **All dependencies updated to latest** across the five modules
+  (9bae0ba, 4398a6f).
+- **golangci-lint config converged** via golangci-lint-auto-configure
+  (26863a3), eliminating drift between the hand-maintained and generated
+  config.
 
 ## [1.15.0] - 2026-10-12
 
@@ -64,7 +129,7 @@ v1.14.0 siblings).
 
 ### Added
 
-- **toolsdk options channel (PR #41)** — tools can declare typed `Option`s
+- **toolsdk options channel (PR #41)** — tools can declare typed `Option` entries
   (name, kind, default) on their `Spec`; consumers pass per-run values that are
   validated against the declarations (`ErrUnknownOption` on typos,
   `ErrInvalidOption`/`ErrDuplicateOption` on malformed specs).
@@ -1070,7 +1135,9 @@ All APIs deprecated since v0.6.0–v0.9.0 have been removed. See `docs/MIGRATION
 
 ---
 
-[Unreleased]: https://github.com/larsartmann/go-finding/compare/v1.14.0...HEAD
+[Unreleased]: https://github.com/larsartmann/go-finding/compare/v1.15.1...HEAD
+[1.15.1]: https://github.com/larsartmann/go-finding/compare/v1.15.0...v1.15.1
+[1.15.0]: https://github.com/larsartmann/go-finding/compare/v1.14.0...v1.15.0
 [1.14.0]: https://github.com/larsartmann/go-finding/compare/v1.13.0...v1.14.0
 [1.13.0]: https://github.com/larsartmann/go-finding/compare/v1.12.0...v1.13.0
 [1.12.0]: https://github.com/larsartmann/go-finding/compare/v1.11.0...v1.12.0
