@@ -17,7 +17,7 @@ github.com/go-faster/yaml
 # github.com/larsartmann/go-error-family v0.12.0
 ## explicit; go 1.27
 github.com/larsartmann/go-error-family
-# github.com/larsartmann/go-finding v1.15.0
+# github.com/larsartmann/go-finding v1.16.0
 ## explicit; go 1.27
 github.com/larsartmann/go-finding
 github.com/larsartmann/go-finding/lockutil
