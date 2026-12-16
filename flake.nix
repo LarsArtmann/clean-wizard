@@ -38,7 +38,7 @@
         let
           version = self.rev or self.dirtyRev or "dev";
 
-          vendorHash = "sha256-COYFloX8aMZ6kximf5rb19WmniBnl0rFQinTREln9y0=";
+          vendorHash = "sha256-oD2zfSnp2XUUR5+Eth/4Weumkl481nTORD3SL6g0yBo=";
 
           ldflags = [
             "-s"
