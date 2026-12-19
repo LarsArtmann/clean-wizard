@@ -5,6 +5,263 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.1] - 2026-11-19
+
+Post-v0.6.0 additions on master (example/tooling/docs tier; no SDK API change).
+Release slot decision (2026-11-19): PATCH — the 2026-09-09 slot rules make
+example-level and tooling tiers a PATCH; no exported SDK surface changed.
+
+### Added
+
+- **`examples/cli-triage --format=json`**: print the full go-finding Report
+  as JSON — the machine-readable interchange lane, parseable back with
+  `finding.ReportFromJSON`; round-trip-tested (findings and clean-dir both).
+- **cli-triage coverage evidence**: the default-on walking rule now
+  implements `CoverageReporter`, so its reports carry real `filesScanned` —
+  the flagship example dogfoods the TODO #29 adoption pattern (note: OptIn
+  wraps the RuleFunc value, so the opt-in rule stays coverage-silent).
+- **cli-triage `--format` validation**: an unknown `--format=x` prints usage
+  on stderr and exits 3 (tool failure), instead of silently falling through
+  to the directory argument.
+- **`ExampleNewRuleSet` / `ExampleRuleSet_Check`**: pkg.go.dev-visible godoc
+  examples for the RuleSet type.
+- **`BenchmarkRuleSet_Check` + matched `BenchmarkRegistry_Run`**: the
+  end-to-end pairing over the same 50-rule workload — ~560 ns/op 0 allocs
+  (mutex-free findings-only path) vs ~3.5 µs/op 9 allocs (locks per rule +
+  Report + coverage evidence), ~6x by design.
+- **`golangci-version-sync` flake check** (TODO #32): eval-time assertion
+  that ci.yml's golangci-lint-action `version:` pin equals the flake's
+  `pkgs.golangci-lint` — fires on every flake evaluation, including
+  `nix flake check --no-build`. Caught live drift on its first run.
+- **shellcheck for `scripts/*.sh`** (TODO #33): a flake check (hermetic,
+  builds in `nix flake check`) plus a CI job; all four repo scripts now
+  pass shellcheck clean.
+- **CI coverage gate raised ≥90% → ≥98%**: the library measured 100.0% on
+  2026-11-19; the gate locks the bar against silent erosion.
+- **Byte-bound render gate**: `release-checklist.sh` now verifies the
+  dashboard's vision verdict against the PNGs' recorded sha256
+  (`<!-- render-gate: sha256 ... -->` in index.html) — a verdict binds to
+  artifact bytes, not mtimes.
+- **ADR 0004** (`docs/decisions/2026-11-19_selectrules-naming.md`): the
+  `SelectRules` naming decision made durable.
+- **README relative-link checker** (`readme_links_test.go`): a hermetic Go
+  test verifies every relative link and anchor in README.md — anchors must
+  be produced by headings, file targets must exist on disk, `.md#fragment`
+  links check the target's headings; inline code and fenced blocks are
+  skipped. Runs as part of the standard `go test ./...` gate.
+
+### Changed
+
+- **TODO #29 fleet adoption landed — the coverage channel is live fleet-wide
+  (first non-zero sweep)**: all five walking-rule linters report
+  `filesScanned` evidence (go-structure-linter via a counting-project
+  decorator at its SDK adapter; samber-linter via driver-level scanCoverage;
+  go-humanize-linter via a per-Check context sink through its shared walker;
+  cmdguard/lint via a tree-walking wrapper over all 8 rules; project-meta
+  via honest per-scan counters) and BuildFlow consumes the SDK adapters'
+  `DetectorV2` results through a new `dtool.DetectorV2FromFinding` bridge
+  preferred by `ToolFromSpec`. Recorded as "AFTER sweep 2" in
+  `docs/review/libs/FLEET-SWEEP-BASELINE.md`; BuildFlow decay instance #4
+  (a concurrent session clobbered the uncommitted bridge; re-applied and
+  daemon-committed) recorded there and in ADOPTION.
+- **golangci-lint action pin v2.14.0 → v2.15.0**: CI's downloaded binary was
+  a minor behind the flake's (live drift caught by the new #32 guard); the
+  pin comment now states the lockstep rule.
+- **release-checklist.sh**: `nix flake check --no-build` step added as gate
+  [7/7]; the manual-steps footer prints current HEAD so the daemon race
+  between "CI green" and "git tag" is visible at tag time; the dead-code
+  sweep covers every `_test.go` in the repo (root + examples), not just the
+  root package.
+- **Benchmarks baseline refreshed** (`reports/benchmarks-baseline.txt`):
+  post-O(1)-index numbers measured on an idle machine (Registry.Get ~17 ns
+  flat, RuleSet.Get ~8.4 ns flat, Deregister O(n) visible, Run_Coverage
+  ~1.15 µs; Filter.Apply discrepancy vs the v0.6.0 entry recorded honestly).
+- **Docs corpus**: DOMAIN_LANGUAGE.md gained glossary terms for
+  `CoverageReporter`, `RuleSet`, `Filter`, and `SelectRules`; README Types
+  table parity (RuleSet/Filter/CoverageReporter) + the example-tier exit
+  contract (0/1/2/3); ADOPTION gained a per-repo Push-state column with a
+  refresh-procedure step; CONTRIBUTING documents the `.docs-gates.json`
+  `audit_max` ratchet semantics; FLEET-SWEEP-BASELINE's stale "all 8 at
+  v0.5.0" paragraph carries the correction pointer; FLEET-AUDIT-TEMPLATE
+  encodes the byte-binding rule.
+
+### Changed (previously on master, carried in this tier)
+
+- Benchmarks: `RuleSet.Get` (~7–10 ns/op flat, mutex-free) and
+  `Filter.Apply` (single-alloc copy for 1000 findings).
+- Corpus drain: all 24 historical unharvested items carry inline verdicts;
+  `.docs-gates.json` ratchet lowered 33 → 0. Upstream filings:
+  samber-linter#5 (workspace-shadow test premise), BuildFlow#112 (providers
+  suite flake); the docs-gates legend false positive was already fixed
+  upstream (`73f5eac`).
+- **samber-linter#5 fixed at source** (2026-11-19 follow-up session): the
+  workspace-shadow test's flaky half was ambient-env leakage — an inherited
+  `GOWORK=off` (common in sibling-checkout sessions) reaches the loader
+  child and defeats walk-up discovery. The test now pins the foreign
+  workspace explicitly via `AnalyzeEnv` (last-wins env semantics). The
+  master CI red streak was cured in the same pass: paralleltest/nolintlint
+  on `TestExitCodeContract` (serial by `t.Chdir` necessity), a golines
+  violation in `driver_test.go`, and wrapcheck's two deliberate unwrapped
+  `v5.NewExitError` returns (taught via `ignore-sigs`; `v5.ExitCode` and
+  the fang handler both match through `errors.As`/`AsType`, so unwrapped
+  returns are correct).
+- **Fleet sweep verdicts recorded** (`docs/review/libs/`): WithEdits has
+  zero eligible landing sites fleet-wide (rules' fixes are heuristic,
+  API-migration, whole-file, or file-creation — none are single-span
+  mechanical edits; the oops example already carries the teaching pattern),
+  and the teaching-debt sweep found all four production `finding.NewBuilder`
+  call sites deliberate (ADOPTION addendum). BuildFlow/tools providers
+  suite passed on a clean full run after the decay-#4 re-apply.
+
+### Removed
+
+- **`scripts/release-checklist.sh` mtime render gate** in favor of the
+  sha256 gate above (mtime fallback retained for pages without a hash line,
+  with a WARN pointing at the hash-line format).
+
+## [0.6.0] - 2026-11-19
+
+The teaching tier. v0.5.0 made reports truthful; this release makes the SDK
+teach every capability it ships: composition and filtering APIs that make
+`--enable`/`--disable` set logic, immutable rule collections, finding filters,
+declared fixes, and an O(1) registry index first-class. No existing signature
+changed.
+
+### Added
+
+- **`Filter` type** (`filter.go`): severity/category finding filter with
+  zero-value-keeps-all semantics and copy semantics on `Apply` (input never
+  mutated). Compose with `RuleSet.Check` output or any `[]finding.Finding`.
+- **`RuleSet` type** (`ruleset.go`): immutable, order-preserving rule
+  collection with O(1) `Get`/`Has` ID lookup, `ToRegistry` for registry
+  interop, and fail-fast `Check`.
+- **`SelectRules(all, enable, disable)`**: `FilterRules` for a `[]Rule`
+  slice — OptIn-wrapped rules ride through, so the registration gate can key
+  off `IsEnabledByDefault()` instead of comparing rule IDs.
+- **`NewRegistryFromRules(rules, opts...)`**: bulk registry constructor with
+  the same duplicate/identity validation as per-rule `Register`.
+- **`ExitCodeFromFindings(findings)`**: binary exit-code convention for a raw
+  `[]finding.Finding`, no `*finding.Report` needed.
+- **`AllCategories()`**: fresh copy of the eleven recommended categories.
+- **O(1) registry index**: `Registry.Get`/`Has` now use a `byID` map instead
+  of a linear scan; `Deregister` stays O(n) by design to preserve
+  registration order. Race-gated by `TestRegistry_ConcurrentIndexMix`.
+  Benchmarks: `Get` ~15 ns/op flat (15.1/15.0/15.3 ns at 100/500/1000 rules,
+  0 allocs); `BenchmarkRegistry_Run_Coverage` ~709 ns/op (10 coverage rules,
+  50 files each). `RuleSet.Get` ~7 ns/op flat (6.8/6.8/7.7 ns at
+  100/500/1000 — mutex-free, roughly half the registry's cost);
+  `Filter.Apply` ~47 µs/op for 1000 findings, 1 alloc.
+- **Declared fixes taught** (`examples/oops-redundant-guard`): the oops rule
+  now attaches `WithEdits` + `FixStrategyDirect` to each finding — one
+  `TextEdit` per redundant guard (ADR 0002: declaration only, application
+  stays host-side). README documents the three host-side application lanes
+  (`ApplySimpleFixes`, pipeline `FixApplier`, toolsdk `Repairer`).
+- **cli-triage ergonomics**: `--help`/`-h` (usage, exit 0), comma-separated
+  `--enable=r1,r2` / `--disable=r1,r2`, named exit constants, and
+  `SelectRules`-based registration (the OptIn composition workaround is
+  gone).
+
+### Changed
+
+- **`examples/cli-triage` exit contract**: tool failure now exits **3**,
+  distinct from triage (2) and must-fix (1) — CI can tell "findings below
+  threshold" from "the tool crashed". Contract documented in the example's
+  godoc and asserted by integration tests.
+- **Library coverage 100.0%** (measured 2026-11-19): DetectV2 error paths,
+  `ContinueOnError` × `CoverageReporter`, `wrapRuleError` pass-through and
+  re-wrap branches, and `collectRuleErrors` nil-leaf termination now tested;
+  the README's stale 98.7% claim is replaced with the measured number.
+
+### Documentation
+
+- ADR 0002: fix representation — NO-GO on SDK-level fix application, GO on
+  declaration teaching (`WithEdits` in examples).
+- ADR 0003: `RuleFunc` generics evaluation — DECLINED, sketch
+  compile-checked.
+- Fleet-audit template + sweep baseline under `docs/review/libs/`; FEATURES
+  inventory rebuilt (v0.5.0 + master tier); dashboard stat corrected to 6/6
+  declines with a vision-verified render gate on the final PNG bytes.
+
+## [0.5.0] - 2026-11-19
+
+The report-truthfulness release. The SDK's execution paths now feed
+go-finding's coverage channel and normalize finding IDs, so every consumer's
+report becomes checkable (`filesScanned ≠ 0`) and host-portable (no
+`/home/...` in finding IDs). The changes below are deliberate and
+MINOR-slotted per the 2026-09-09 version rules; no signature changed.
+
+### Added
+
+- **`CoverageReporter` optional Rule interface** (`rule.go`): rules that can
+  measure their own scan coverage implement
+  `Coverage(ctx, dir) (filesScanned int, skippedModules []string)`.
+  `Registry.Run` feeds the evidence into the report via
+  `report.AddDetectResult` (go-finding's `DetectResult` channel), so
+  `Summary.FilesScanned` / `Summary.SkippedModules` carry real measurements
+  instead of a meaningless zero.
+- **`finding.DetectorV2` support in both adapters**: `DetectorFromRegistry`
+  and `DetectorsFromRegistry` now return detectors that also satisfy
+  `finding.DetectorV2` — hosts using `finding.RunDetect` receive findings
+  plus coverage evidence; plain `Detect` callers keep working untouched
+  (fallback contract of go-finding's `RunDetect`).
+- **`ErrInvalidCategory` sentinel** (`rule.go`): registering a rule whose
+  `Category` is non-empty but malformed (not lowercase-hyphenated, e.g.
+  `"Bogus Cat"`) now fails fast at registration via
+  `finding.Category.IsValid()`. Custom categories remain welcome — only the
+  shape is enforced, so the SDK taxonomy and the finding layer's can never
+  disagree.
+- **`examples/cli-triage`**: fifth example demonstrating `FilterRules`
+  (`--enable`/`--disable`), `OptIn` gating, and `ExitCodeByConfidence`
+  (0 clean / 1 must fix / 2 triage), with integration tests.
+- **README "Project docs" section** linking the domain language, migration
+  guide, adoption evidence, and the library-review corpus
+  (`docs/review/libs/`).
+- **README toolsdk recipe**: copy-pasteable `toolsdk.Register(Spec{...})`
+  BuildFlow wiring, standalone-compile-verified against
+  `go-finding/toolsdk` v1.16.0.
+- **`go-error-family` review report** (`docs/review/libs/go-error-family.md`):
+  the 8th first-party library audited (transitive-only, deliberate).
+
+### Changed
+
+- **Finding IDs are host-portable (behavior change):** all three execution
+  paths (`Registry.Run`, `DetectorFromRegistry`, `DetectorsFromRegistry`)
+  normalize findings through `finding.Relativize` against the target
+  directory. Absolute-path runs produce root-relative paths and regenerated
+  IDs, so a finding seen via the CLI lane and the orchestrator lane gets the
+  same ID and no host path leaks into shared reports. Consumers that persist
+  findings keyed by ID will see IDs change for absolute-dir invocations —
+  that is the fix, not a regression.
+- **`Run` aggregates via `AddDetectResult`** instead of `AddFindings`:
+  identical finding behavior, plus coverage accumulation. `ComputeSummary`
+  does not touch coverage fields, so evidence survives summary recomputation.
+- **All four pilot examples teach the modern pattern**: `WithToolName` on the
+  registry, explicit `ToolName` in `RuleMeta`, and `rule.NewFinding(...)`
+  emission — no raw `finding.NewBuilder` calls with hand-repeated identity
+  remain in `examples/`.
+- **README quickstart and godoc examples** synced to the same modern pattern;
+  godoc examples now demonstrate coverage evidence and `DetectorV2`.
+- **`go-finding` pinned at v1.15.1** (transitive `go-error-family` v0.11.0 →
+  v0.12.0), bumped on master after the v0.4.0 tag. Source-compatible upstream
+  change: go-finding v1.15.0 added the `DetectorV2` coverage channel
+  (`DetectResult` carrying `FilesScanned`/`SkippedModules`) and v1.15.1 added
+  `Relativize` — exactly the channels this release wires. CI green on the
+  bump commit (`154c20a`, 2026-10-15); `go.mod` remains the single version
+  source of truth.
+
+### Fixed
+
+- DOMAIN_LANGUAGE relationships diagram now shows `NewFinding`, `OptIn`,
+  `CoverageReporter`, `DetectorV2`, and the `Relativize` pass, which the
+  2026-11-19 fleet audit found predating the API.
+
+## [0.4.1] - 2026-10-15
+
+Docs-only PATCH: pkg.go.dev renders the README frozen at the tag, so this
+release refreshed it without any API movement. See the git history for the
+tagged README delta; the v0.4.0-era Unreleased note about the go-finding
+bump (v1.15.0) was superseded by the [0.5.0] entry above.
+
 ## [0.4.0] - 2026-10-11
 
 First release on the Go 1.27 toolchain. Consumers should read the toolchain
@@ -326,7 +583,7 @@ All changes are additive — zero removals, zero signature breaks.
 - `Registry.Register` now panics on any empty identity field (ID, Name,
   Description, Category), not just empty ID. Callers with complete `RuleMeta`
   are unaffected.
-- `Registry.Run` accepts variadic `RunOption`s (source-compatible: existing
+- `Registry.Run` accepts variadic `RunOption` values (source-compatible: existing
   `Run(ctx, dir)` calls keep compiling).
 - `validateRuleIdentity` and `RuleMeta.Validate` share a single
   `validateIdentityFields` function, eliminating duplication between the

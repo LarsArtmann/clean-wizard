@@ -44,7 +44,7 @@ Core types in package `linter`:
 - **`DetectorFromRegistry`** — adapts a registry to a single `finding.Detector` for BuildFlow integration. Reads working dir from context.
 - **`DetectorsFromRegistry`** — returns `[]finding.Detector` (one per rule) for `go-finding/pipeline` integration with per-rule parallelism, timeouts, and error isolation. Each detector is named after the rule's ID.
 - **`ExitCodeFromReport`** — binary: 0 if clean, 1 if any findings.
-- **`Category`** is an open `string` type. The 8 built-in constants are recommendations; consumers can define custom categories (`Category("api")`).
+- **`Category`** is an open `string` type. The 11 built-in constants are recommendations; consumers can define custom categories (`Category("api")`).
 - **`finding.Confidence` and `finding.FixStrategy`** are per-finding, set via `finding.NewBuilder(...).WithConfidence(...).WithFixStrategy(...)`. More expressive than rule-level defaults.
 
 ### Error Wrapping Pattern
@@ -72,6 +72,31 @@ Core types in package `linter`:
 
 ## Gotchas & conventions
 
+- **Lint authority = `golangci-lint run ./...`, never editor diagnostics.**
+  (2026-11-19) gopls/LSP diagnostics went stale mid-session repeatedly —
+  `unusedItoa` was flagged "unused" by gopls for the WHOLE session while
+  `golangci-lint` stayed silent, and vice versa. When a diagnostic and the CLI
+  disagree, re-run `golangci-lint run ./...` and trust THAT; never burn cycles
+  "fixing" a warning the CLI does not reproduce. Dead-code policy: gopls
+  `unusedfunc` stays an editor-only hint — the mechanical gate is the
+  single-mention sweep in `scripts/release-checklist.sh` step 3 (it is what
+  actually catches ghost test helpers; golangci `unused` misses `_test.go`-only
+  scaffolding).
+- **Daemon-commit review ritual.** The auto-commit daemon groups working-tree
+  changes into heuristic commits within seconds. Before pushing: inspect the
+  day's daemon commits (`git log --oneline`, `git show --stat`) and confirm
+  each grouping carries only what you authored. Before editing ANY file read
+  more than a few minutes ago, re-read it (the daemon races edits: "file has
+  been modified since it was last read"). Daemon commits are never rewritten.
+- **Release-time truth gates are mechanical now** (2026-11-19):
+  `scripts/release-checklist.sh` runs before a release push and catches the
+  four repeat offenders — FEATURES.md missing the release's symbols (parser:
+  CHANGELOG `### Added` bullets shaped `- **\`Symbol\`...`), README coverage
+  claims drifting below the measured number, ghost test helpers
+  (single-mention sweep over `_test.go`), and stale dashboard screenshots
+  (PNGs must be newer than `index.html` + carry a recorded vision verdict).
+  It dogfooded green on v0.6.0 prep and caught two real drifts on its first
+  run. Companion to `scripts/bump-checklist.sh` (dependency bumps).
 - **Flake `outputs` and the `self` argument.** The `outputs` lambda uses the
   flake-parts `inputs@{ ... }` destructure. Nix 2.34.8+ enforces strict
   argument checking on `@`-patterns, so a bare multi-argument `outputs` that
@@ -139,11 +164,12 @@ GIT_CONFIG_VALUE_0="https://github.com/"` if global git config is read-only
 - **setup-go injects `GOTOOLCHAIN=local` and it beats workflow-level env.**
   setup-go's version manifest lags `go.dev` by hours, so `go-version: "1.27"`
   can resolve an older patch than `go.mod` requires (`go: go.mod requires go
-  > = 1.27`). Only a STEP-level`env:`takes precedence over the`GITHUB_ENV`injection — every go step in`ci.yml`pins`GOTOOLCHAIN: go1.27.0` so Go
+  > = 1.27`). Only a STEP-level `env:` takes precedence over the `GITHUB_ENV` injection — every go step in `ci.yml` pins `GOTOOLCHAIN: go1.27.0` so Go
   > downloads the exact patch.
 - **The coverage gate measures library packages only.** `examples/` are
   exercised via `exec.Command` from integration tests, so their statements
-  never attribute (`./...` totals 44.3%; the library alone is 98.7%). CI runs
+  never attribute (`./...` totals ~44%; the library alone is 100.0% measured
+  2026-11-19 — every statement covered, incl. DetectV2 error paths). CI runs
   `go list ./... | grep -v /examples/ | xargs go test ...` — don't "fix" this
   back to `./...`.
 - **Released versions: v0.3.0 (2026-09-08), v0.3.1 (2026-09-09).** Tag only
@@ -156,6 +182,16 @@ GIT_CONFIG_VALUE_0="https://github.com/"` if global git config is read-only
     commit the result before pushing.
   - pkg.go.dev freezes the tagged README; v0.3.1 exists mostly to refresh it
     (docs-only releases are fine for that — PATCH version).
+  - **2026-10-11 deviation, recorded honestly:** the concurrent release
+    session pushed the v0.4.0 tag ~2 minutes BEFORE its CI run finished. The
+    run came back green (all 9 jobs) on the exact tagged commit, so the
+    outcome satisfies the rule's verification standard — but the sequencing
+    was luck, not discipline, and re-luck is not a strategy. If that run had
+    been red, the tag would have needed retracting
+    (`git push origin :refs/tags/v0.4.0` + proxy propagation mess). Keep the
+    rule: push the commit, wait for green, THEN push the tag; commit+tag in
+    one `git push` only when the delta vs the last green commit is docs-only
+    and locally actionlint-validated.
 - **`dprint.json` re-exists (re-added 2026-09-09) but is NOT wired into treefmt.**
   It is a standalone formatter config; wiring it into treefmt would fetch wasm
   plugins from the network at runtime and break hermetic `nix flake check` (only
@@ -198,6 +234,18 @@ GIT_CONFIG_VALUE_0="https://github.com/"` if global git config is read-only
      daemon commits but never pushes; pushing manually at end-of-session is
      now a mandatory step. (Option (c), daemon-pushes-on-green-CI, stays off
      the table while branch protection might ever be enabled.)
+- **User decisions recorded 2026-10-15 (ratifying the v0.4.0 release):**
+  1. **Version policy: keep the `0.x` prefix; the MINOR-vs-PATCH slot choice
+     within 0.x is delegated** ("just keep 0.* in front, everything else I do
+     not care about"). v0.4.0 stands; the 2026-09-09 slot rules remain the
+     working default.
+  2. **Concurrent release races: risk accepted (status quo).** No lock policy;
+     the 2026-10-11 tag-before-CI incident remains a recorded deviation, not
+     a process change.
+  3. **Consumer bump wave executed 2026-10-15** — all six consumers at v0.4.0
+     (cmdguard/lint and project-meta/linter bumped here; the other four were
+     already bumped by their own sessions). Evidence:
+     `docs/ADOPTION.md` 2026-10-15 snapshot.
 - **Auto-git daemon manages commits.** The daemon commits automatically with
   generated messages (sometimes low-quality). Do not rewrite history to fix
   them — `CHANGELOG.md` is the narrative of record. Focus on keeping the
@@ -237,8 +285,8 @@ GIT_CONFIG_VALUE_0="https://github.com/"` if global git config is read-only
 
 ## Consumers
 
-Six direct consumers at `v0.3.1` (verified 2026-10-11 via `go.mod` grep plus a
-project-dependency-graph scan of `~/projects`; roughly 60 further indirect
+Six direct consumers at `v0.4.0` (bump wave executed 2026-10-15 with
+build + `go test` + `go mod verify` gates; roughly 60 further indirect
 importers):
 
 | Consumer              | Notes                                       |
@@ -255,3 +303,145 @@ and `erraudit`. Converter deletion is **verified at the source level
 (2026-10-11)**: no consumer retains a custom Issue/Violation converter layer
 (4 MIGRATED, 2 PARTIAL with documented deliberate adapters). Per-repo evidence,
 verdicts, and the refresh procedure: `docs/ADOPTION.md`.
+
+## Library fleet review (2026-11-19)
+
+`docs/review/libs/` holds point-in-time utilization reports for seven
+first-party libraries; `index.html` is the dashboard and each `.md` records
+the exact version reviewed. Verdicts: **go-finding ADOPTED 65/100** — three
+channels missed at the pinned tag (`DetectorV2`/`AddDetectResult` coverage
+evidence, `Relativize` path normalization, direct-fix `Edits`), version
+currency perfect; **self-audit 72/100** — tests/godoc/stranger-CI superb,
+the four `examples/` binaries one generation behind the API; **five
+NOT-ADOPTED** (linter-autoconfigure-sdk, go-policy-dsl, go-dag-app,
+go-compliance, go-finding/toolsdk), each with a named flip trigger — all
+protect the single-dep policy or sit at the wrong integration layer.
+Follow-ups routed at write time: TODO_LIST #20-#27 plus ROADMAP lines
+(coverage-aware Run, rule-level fix representation targeting the toolsdk
+Repairer contract). Re-review triggers: next go-finding minor bump after
+v1.15.1, or the release that picks up TODO #24/#25.
+
+## Tooling: golangci config converge workflow (documented 2026-11-19)
+
+`.golangci.yml` is NOT hand-rolled in isolation — it is converged against the
+fleet baseline with `golangci-lint-auto-configure` (the tool built on
+`linter-autoconfigure-sdk`; see `docs/review/libs/linter-autoconfigure-sdk.md`
+for the verdict that the LIBRARY stays unimported while the TOOL is used).
+
+```bash
+# 1. inspect (no writes):
+golangci-lint-auto-configure analyze --dry-run --no-color
+# 2. review the proposed diff, then apply:
+golangci-lint-auto-configure analyze --diff --no-color
+# 3. validate the result still compiles under the pinned Go:
+nix run .#lint
+```
+
+Verified 2026-11-19: analyze reports 0 critical/high/medium/optional findings
+(106 enabled, 9 disabled) on this repo's config. A converge commit lands as
+`chore(config): converge ...` (precedent `56b667e`).
+
+## go-finding HEAD watch + pkg.go.dev frozen-README status (2026-11-19)
+
+- **Re-audit trigger armed:** the local go-finding checkout sits ~110 commits
+  ahead of its published root tag (`v1.15.1` vs HEAD `498498f`, 2026-11-18).
+  When go-finding ships its next root MINOR, re-run the utilization audit
+  (`docs/review/libs/go-finding.md` footer lists the trigger; plan M25).
+- **pkg.go.dev frozen-README check (v0.4.1, verified 2026-11-19):** the
+  tagged page still renders the pre-helper quickstart (raw
+  `finding.NewBuilder`, bare `NewRegistry()`). This was the known cost of the
+  tag-on-green rule; the v0.5.0 tag released the same day refreshes it, so no
+  docs-only PATCH was spent. Re-check after every release (post-release
+  habit, AGENTS.md). **v0.6.0 verified live 2026-11-19** (proxy + @latest
+  render + new README content all confirmed).
+- **Imported-by trend cadence (armed 2026-11-19):** read the pkg.go.dev
+  "Imported by" count at every release's post-release check (it was 3 at the
+  v0.5.0 wave). Only ACT when it moves by a real step (3 → 10+ or 3 → 0):
+  growth = check the new importers for ADOPTION + breakage; zero = investigate
+  proxy visibility before assuming abandonment. No mid-release polling —
+  the number only moves on proxy activity anyway.
+
+## v0.5.0 release + post-plan API surface (2026-11-19)
+
+The Pareto plan (M1–M27) was executed to completion in one session; v0.5.0
+("report truthfulness") is TAGGED and live (CI green on `4c86cef`, tag pushed
+after green per the tag-on-green rule; pkg.go.dev renders the new README and
+`CoverageReporter`/`ErrInvalidCategory` docs). Consumer bump wave: all 8
+module locations at v0.5.0 (go-structure-linter, samber-linter,
+go-humanize-linter, cmdguard/lint, project-meta/linter, BuildFlow
+execution/tools/root). BEFORE trusting "all consumers current", re-grep
+go.mod — the 2026-10-15 snapshot had silently decayed (project-meta and
+BuildFlow were back on v0.4.x); see `docs/ADOPTION.md` 2026-11-19 snapshot.
+
+- **New API on master after the tag** (ships in the NEXT release, not
+  v0.5.0): `Filter` (severity/category finding filter, zero-value-keeps-all,
+  copy semantics — `filter.go`), `NewRegistryFromRules`, `AllCategories`,
+  `ExitCodeFromFindings` (registry.go), immutable `RuleSet` with O(1)
+  lookup + `ToRegistry` + fail-fast `Check` (ruleset.go), and the O(1)
+  `Get`/`Has` ID index inside `Registry` (`byID map[string]Rule`;
+  `Register` duplicate-check and `Get`/`Has` are O(1) now, `Deregister`
+  stays O(n) BY DESIGN to preserve registration order — race-gated by
+  `TestRegistry_ConcurrentIndexMix` + `export_test.go` `ByIDLen` shim).
+- **OptIn + FilterRules composition quirk:** `OptIn` returns the unexported
+  `optInRule` type, so opt-in rules CANNOT ride through
+  `FilterRules([]RuleFunc)` wrapped — filter the plain `RuleFunc` slice
+  first, then wrap with `OptIn` at registration and skip registration
+  unless explicitly enabled (pattern demonstrated in
+  `examples/cli-triage/main.go`). If this bites a consumer, the fix is a
+  `FilterRulesRules` variant taking `[]Rule`.
+- **ADR 0002 (fix representation):** NO-GO on SDK-level fix application;
+  GO on declaration teaching (`WithEdits` in the oops example — TODO_LIST
+  #28). `WithEdits(edits ...TextEdit)` is variadic, not slice-taking.
+- **`errors.AsType` two-value form:** `v, ok := errors.AsType[T](err)`.
+- **Vision-model QA learnings:** gemini prepay depleted + zai glm-4.6v
+  max_tokens bug; `glm-4.5v` with reasoning=off worked for PNG verdicts.
+- **Example self-reference gotcha:** a rule var cannot reference itself in
+  its own initializer closure — declare `var rule linter.RuleFunc` first,
+  then assign (three godoc examples do this).
+- **Fleet corpus is 8/8:** `docs/review/libs/` now includes
+  `go-error-family.md` (transitive-only, deliberate), the reusable
+  `FLEET-AUDIT-TEMPLATE.md`, and `FLEET-SWEEP-BASELINE.md`; every report
+  carries the standardized re-review footer. go-finding score re-derived to
+  85/100 post-remediation (addendum in the report).
+
+## v0.6.0 release + post-plan truth/teaching tier (2026-11-19)
+
+The post-v0.5.0 Pareto plan (P1–P27) executed to completion in one session;
+v0.6.0 ("the teaching tier") is TAGGED and live (CI green on `20aa772`, tag
+pushed on that exact green commit; proxy + pkg.go.dev @latest verified — the
+frozen README now renders `SelectRules`, the cli-triage example line, and the
+100% coverage claim). Consumer wave: all 8 module locations at v0.6.0,
+LOCAL ONLY (pushes owner-gated, TODO #31). **BuildFlow was found decayed back
+to v0.4.1 at wave time — the "all 8 at v0.5.0" line in the ADOPTION snapshot
+was wrong for BuildFlow within hours of being written; second recorded decay
+instance, same day.** Re-grep go.mod at every wave; never trust a snapshot.
+
+- **Library coverage is 100.0%** (measured 2026-11-19): DetectV2 error paths,
+  ContinueOnError×CoverageReporter, wrapRuleError's two branches, and
+  collectRuleErrors' nil-leaf all tested. Keep it there — the release
+  checklist now compares the README claim against the measured number.
+- **New API on master AFTER the tag** (ships next release): cli-triage
+  `--format=json` (interchange lane via `finding.ReportFromJSON` round-trip),
+  `scripts/release-checklist.sh`, `scripts/fleet-sweep.sh`, RuleSet/Filter
+  benches. See CHANGELOG [Unreleased].
+- **SelectRules, not FilterRulesRules:** the `[]Rule` variant of FilterRules
+  is named `SelectRules` (the plan's literal `FilterRulesRules` reads like a
+  typo; godoc cross-links keep discoverability). OptIn rules ride through —
+  the cli-triage registration gate keys off `IsEnabledByDefault()` instead of
+  ID comparison.
+- **Corpus drained:** all 24 historical unharvested items carry inline
+  verdicts; `.docs-gates.json` ratchet is at **0** (any future unharvested
+  item gates red immediately). The accepted verdict vocabulary is
+  `done/decided/NOT-DO` — "routed" alone fails the annotate gate (see
+  crush-config lessons: the CLOSED vocabulary lesson).
+- **Upstream filings (own repos, verify-before-filing passed):**
+  samber-linter#5 (workspace-shadow test premise broken), BuildFlow#112
+  (providers suite flake: FAIL→PASS on identical bytes). The docs-gates
+  legend false positive was ALREADY FIXED upstream (`73f5eac`) — Gate 5
+  (does it exist?) saved a dead issue. BuildFlow's em-dash/oversize audit
+  findings were fixed by that repo's own session before we filed.
+- **Release checklist dogfooded:** first run of
+  `scripts/release-checklist.sh` caught a genuinely missing FEATURES row
+  (`SelectRules`) and stale dashboard PNGs — both fixed in the same session.
+- **Drafts live in `docs/drafts/`** (github-voice procedure): the two filed
+  issues' full drafts are kept at `docs/drafts/2026-11-19_*.md`.
