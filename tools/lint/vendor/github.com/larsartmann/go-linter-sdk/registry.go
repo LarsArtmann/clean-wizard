@@ -3,6 +3,7 @@ package linter
 import (
 	"context"
 	"errors"
+	"slices"
 	"sync"
 
 	"github.com/larsartmann/go-finding"
@@ -14,6 +15,7 @@ import (
 type Registry struct {
 	mu       sync.RWMutex
 	rules    []Rule
+	byID     map[string]Rule
 	toolName finding.ToolName
 }
 
@@ -38,10 +40,30 @@ func NewRegistry(opts ...RegistryOption) *Registry {
 	r := &Registry{ //nolint:exhaustruct_v5 // toolName is set via options
 		mu:    sync.RWMutex{},
 		rules: []Rule{},
+		byID:  map[string]Rule{},
 	}
 
 	for _, opt := range opts {
 		opt(r)
+	}
+
+	return r
+}
+
+// NewRegistryFromRules constructs a registry from a pre-built rule slice,
+// applying the same validation as Register (panics on duplicate IDs or empty
+// identity fields) and the same option handling:
+//
+//	r := linter.NewRegistryFromRules(rules, linter.WithToolName("my-linter"))
+//
+// It is the bulk constructor for consumers that assemble rules before
+// registry construction (e.g. after [FilterRules]); per-rule [Register] is
+// equivalent, just noisier.
+func NewRegistryFromRules(rules []Rule, opts ...RegistryOption) *Registry {
+	r := NewRegistry(opts...)
+
+	for _, rule := range rules {
+		r.Register(rule)
 	}
 
 	return r
@@ -60,10 +82,8 @@ func (r *Registry) Register(rule Rule) {
 	}
 
 	ruleID := rule.ID()
-	for _, existing := range r.rules {
-		if existing.ID() == ruleID {
-			panic("linter: duplicate rule ID " + ruleID)
-		}
+	if _, exists := r.byID[ruleID]; exists {
+		panic("linter: duplicate rule ID " + ruleID)
 	}
 
 	// Auto-stamp the registry's tool name onto rules that do not set their own.
@@ -83,6 +103,7 @@ func (r *Registry) Register(rule Rule) {
 	}
 
 	r.rules = append(r.rules, rule)
+	r.byID[ruleID] = rule
 }
 
 // All returns every registered rule, in registration order.
@@ -98,32 +119,25 @@ func (r *Registry) All() []Rule {
 
 // Get returns the rule with the given ID and true, or nil and false if no rule
 // with that ID is registered. Lookup is by the stable ID() (not the display
-// Name()), matching Register's deduplication key.
+// Name()), matching Register's deduplication key. O(1) via the ID index.
 func (r *Registry) Get(id string) (Rule, bool) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 
-	for _, rule := range r.rules {
-		if rule.ID() == id {
-			return rule, true
-		}
-	}
+	rule, ok := r.byID[id]
 
-	return nil, false
+	return rule, ok
 }
 
-// Has reports whether a rule with the given ID is registered.
+// Has reports whether a rule with the given ID is registered. O(1) via the
+// ID index — safe to call in hot loops.
 func (r *Registry) Has(id string) bool {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 
-	for _, rule := range r.rules {
-		if rule.ID() == id {
-			return true
-		}
-	}
+	_, ok := r.byID[id]
 
-	return false
+	return ok
 }
 
 // Deregister removes the rule with the given ID. Returns true if a rule was
@@ -131,13 +145,17 @@ func (r *Registry) Has(id string) bool {
 // concurrently with Run — Run takes a snapshot of the rule list via All()
 // before iterating, so a rule in the snapshot still executes even if it is
 // deregistered mid-run.
-func (r *Registry) Deregister(id string) bool {
+//
+// The removal itself is O(n) in the rule count (the ordered rules slice must
+// shift to preserve registration order); only Get and Has are O(1).
+func (r *Registry) Deregister(ruleID string) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 
 	for i, rule := range r.rules {
-		if rule.ID() == id {
+		if rule.ID() == ruleID {
 			r.rules = append(r.rules[:i], r.rules[i+1:]...)
+			delete(r.byID, ruleID)
 
 			return true
 		}
@@ -177,9 +195,16 @@ func ContinueOnError() RunOption {
 	return func(c *runConfig) { c.continueOnError = true }
 }
 
-// Run executes every rule against dir, aggregating findings. This is the
-// standalone execution path (the linter's own CLI). The BuildFlow integration
-// path uses DetectorFromRegistry instead.
+// Run executes every rule against dir, aggregating findings and coverage
+// evidence. This is the standalone execution path (the linter's own CLI). The
+// BuildFlow integration path uses DetectorFromRegistry instead.
+//
+// Rules implementing the optional [CoverageReporter] interface contribute
+// their scan evidence (Summary.FilesScanned / Summary.SkippedModules) via
+// go-finding's DetectResult channel; rules that do not contribute findings
+// only, with coverage zeroed. Findings are normalized through
+// finding.Relativize against dir, so finding IDs never embed host paths and
+// are identical whether dir was absolute or relative.
 //
 // By default Run fails fast: the first rule error aborts the run and returns
 // (nil, err). Pass ContinueOnError() to run all rules regardless of
@@ -219,7 +244,16 @@ func (r *Registry) Run(ctx context.Context, dir string, opts ...RunOption) (*fin
 			errs = append(errs, wrapped)
 		}
 
-		report.AddFindings(findings)
+		res := finding.DetectResult{
+			Findings:       finding.Relativize(findings, dir),
+			FilesScanned:   0,
+			SkippedModules: nil,
+		}
+		if cov, ok := rule.(CoverageReporter); ok {
+			res.FilesScanned, res.SkippedModules = cov.Coverage(ctx, dir)
+		}
+
+		report.AddDetectResult(res)
 	}
 
 	report.ComputeSummary()
@@ -231,34 +265,83 @@ func (r *Registry) Run(ctx context.Context, dir string, opts ...RunOption) (*fin
 	return report, nil
 }
 
+// workingDir resolves the target directory from ctx, defaulting to "." when
+// no working directory was supplied.
+func workingDir(ctx context.Context) string {
+	dir := finding.WorkingDirFromContext(ctx)
+	if dir == "" {
+		dir = "."
+	}
+
+	return dir
+}
+
 // DetectorFromRegistry adapts a registry to the canonical finding.Detector
 // interface, so a linter plugs into BuildFlow's DAG with zero glue (via the
-// tool-sdk Spec.Detect field). The working directory is read from ctx via
-// finding.WorkingDirFromContext.
+// Spec.Detect field of the go-finding/toolsdk module). The working directory
+// is read from ctx via finding.WorkingDirFromContext.
+//
+// The returned value also implements finding.DetectorV2: hosts that use
+// finding.RunDetect receive findings plus coverage evidence (rules
+// implementing [CoverageReporter] contribute their scan counts), and findings
+// are normalized through finding.Relativize against the working directory so
+// IDs match the standalone Registry.Run lane. Plain Detect callers keep
+// working untouched.
 //
 // For go-finding/pipeline integration with per-rule parallelism, use
 // DetectorsFromRegistry instead — it returns one detector per rule rather
 // than collapsing all rules into a single opaque detector.
 func DetectorFromRegistry(registry *Registry, toolName string) finding.Detector {
-	return finding.NamedDetectorFunc(toolName, func(ctx context.Context) ([]finding.Finding, error) {
-		dir := finding.WorkingDirFromContext(ctx)
-		if dir == "" {
-			dir = "."
+	return &registryDetector{registry: registry, name: toolName}
+}
+
+// registryDetector adapts a whole Registry as one Detector/DetectorV2.
+type registryDetector struct {
+	registry *Registry
+	name     string
+}
+
+func (d *registryDetector) Name() string { return d.name }
+
+// Detect implements finding.Detector, returning the run's findings.
+func (d *registryDetector) Detect(ctx context.Context) ([]finding.Finding, error) {
+	res, err := d.DetectV2(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	return res.Findings, nil
+}
+
+// DetectV2 implements finding.DetectorV2, returning findings plus the summed
+// coverage evidence of every CoverageReporter rule. Detect and DetectV2 agree
+// on the findings they return for the same run.
+func (d *registryDetector) DetectV2(ctx context.Context) (finding.DetectResult, error) {
+	dir := workingDir(ctx)
+
+	var res finding.DetectResult
+
+	for _, rule := range d.registry.All() {
+		findings, err := rule.Check(ctx, dir)
+		if err != nil {
+			return finding.DetectResult{}, wrapRuleError(rule.ID(), err)
 		}
 
-		var all []finding.Finding
+		res.Findings = append(res.Findings, finding.Relativize(findings, dir)...)
 
-		for _, rule := range registry.All() {
-			findings, err := rule.Check(ctx, dir)
-			if err != nil {
-				return nil, wrapRuleError(rule.ID(), err)
+		if cov, ok := rule.(CoverageReporter); ok {
+			files, skipped := cov.Coverage(ctx, dir)
+			res.FilesScanned += files
+
+			for _, module := range skipped {
+				if !slices.Contains(res.SkippedModules, module) {
+					res.SkippedModules = append(res.SkippedModules, module)
+				}
 			}
-
-			all = append(all, findings...)
 		}
+	}
 
-		return all, nil
-	})
+	return res, nil
 }
 
 // DetectorsFromRegistry returns one finding.Detector per registered rule,
@@ -270,6 +353,10 @@ func DetectorFromRegistry(registry *Registry, toolName string) finding.Detector 
 // detector, this function preserves per-rule granularity. The working directory
 // is read from ctx via finding.WorkingDirFromContext.
 //
+// Every returned detector also implements finding.DetectorV2 (coverage
+// evidence from [CoverageReporter] rules, Relativize-normalized findings),
+// matching DetectorFromRegistry's contract.
+//
 // pipeline.Detector is a type alias for finding.Detector, so the returned slice
 // plugs directly into pipeline.New(config, rootDir, detectors...).
 func DetectorsFromRegistry(registry *Registry) []finding.Detector {
@@ -277,27 +364,49 @@ func DetectorsFromRegistry(registry *Registry) []finding.Detector {
 	detectors := make([]finding.Detector, 0, len(all))
 
 	for _, rule := range all {
-		detectorName := rule.ID()
-
-		detectors = append(detectors, finding.NamedDetectorFunc(
-			detectorName,
-			func(ctx context.Context) ([]finding.Finding, error) {
-				dir := finding.WorkingDirFromContext(ctx)
-				if dir == "" {
-					dir = "."
-				}
-
-				findings, err := rule.Check(ctx, dir)
-				if err != nil {
-					return nil, wrapRuleError(rule.ID(), err)
-				}
-
-				return findings, nil
-			},
-		))
+		detectors = append(detectors, &ruleDetector{rule: rule})
 	}
 
 	return detectors
+}
+
+// ruleDetector adapts a single Rule as one Detector/DetectorV2.
+type ruleDetector struct {
+	rule Rule
+}
+
+func (d *ruleDetector) Name() string { return d.rule.ID() }
+
+// Detect implements finding.Detector, returning the rule's findings.
+func (d *ruleDetector) Detect(ctx context.Context) ([]finding.Finding, error) {
+	res, err := d.DetectV2(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	return res.Findings, nil
+}
+
+// DetectV2 implements finding.DetectorV2 for a single rule: findings plus
+// that rule's coverage evidence, if it implements [CoverageReporter].
+func (d *ruleDetector) DetectV2(ctx context.Context) (finding.DetectResult, error) {
+	dir := workingDir(ctx)
+
+	findings, err := d.rule.Check(ctx, dir)
+	if err != nil {
+		return finding.DetectResult{}, wrapRuleError(d.rule.ID(), err)
+	}
+
+	res := finding.DetectResult{
+		Findings:       finding.Relativize(findings, dir),
+		FilesScanned:   0,
+		SkippedModules: nil,
+	}
+	if cov, ok := d.rule.(CoverageReporter); ok {
+		res.FilesScanned, res.SkippedModules = cov.Coverage(ctx, dir)
+	}
+
+	return res, nil
 }
 
 // ExitCodeFromReport returns the process exit code for a lint run: 0 when
@@ -305,6 +414,17 @@ func DetectorsFromRegistry(registry *Registry) []finding.Detector {
 // a different code, but the ecosystem convention is binary (clean / not clean).
 func ExitCodeFromReport(report *finding.Report) int {
 	if report == nil || report.Len() == 0 {
+		return 0
+	}
+
+	return 1
+}
+
+// ExitCodeFromFindings is [ExitCodeFromReport] for callers that hold a plain
+// finding slice and never build a Report: 0 when findings is nil or empty,
+// 1 otherwise. Same binary convention, no aggregation step.
+func ExitCodeFromFindings(findings []finding.Finding) int {
+	if len(findings) == 0 {
 		return 0
 	}
 
@@ -323,6 +443,10 @@ func ExitCodeFromReport(report *finding.Report) int {
 //	for _, rule := range rules {
 //		registry.Register(rule)
 //	}
+//
+// For a []Rule slice — e.g. rules already wrapped with [OptIn] — use
+// [SelectRules] instead: OptIn returns an unexported wrapper type, so those
+// values cannot ride a []RuleFunc.
 func FilterRules(all []RuleFunc, enable, disable map[string]bool) []RuleFunc {
 	if len(enable) == 0 && len(disable) == 0 {
 		return all
@@ -343,6 +467,36 @@ func FilterRules(all []RuleFunc, enable, disable map[string]bool) []RuleFunc {
 	}
 
 	return filtered
+}
+
+// SelectRules is [FilterRules] for a []Rule slice: same --enable/--disable
+// set logic, same filtering precedence (disable wins over enable; an empty
+// enable set means "all rules except disabled"), but over Rule interface
+// values, matching by rule ID. Named distinctly from FilterRules because the
+// element type differs — this variant accepts rules already wrapped with
+// [OptIn], whose unexported wrapper type cannot ride a []RuleFunc. Returns
+// the input slice unchanged when both sets are empty.
+func SelectRules(all []Rule, enable, disable map[string]bool) []Rule {
+	if len(enable) == 0 && len(disable) == 0 {
+		return all
+	}
+
+	var selected []Rule
+
+	for _, rule := range all {
+		id := rule.ID()
+		if disable[id] {
+			continue
+		}
+
+		if len(enable) > 0 && !enable[id] {
+			continue
+		}
+
+		selected = append(selected, rule)
+	}
+
+	return selected
 }
 
 // ExitCodeByConfidence returns a tiered exit code based on finding confidence:

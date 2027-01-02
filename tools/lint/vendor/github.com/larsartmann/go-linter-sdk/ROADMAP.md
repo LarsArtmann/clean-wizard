@@ -11,18 +11,23 @@ The core (`Rule` / `Registry` / `Detector` / `RuleError`) is stable and
 intentionally minimal. The next tier of capabilities is about ergonomics for
 consumers building real linters on top of the SDK.
 
+Shipped from this theme (2026-11-19, v0.5.0 and master): `CoverageReporter`
+coverage channel, `DetectorV2` adapters, `Relativize`-normalized IDs,
+`ErrInvalidCategory`, the `Filter` finding type (severity/category), the
+`NewRegistryFromRules` bulk constructor, `AllCategories` (the `Category.All`
+idea), `ExitCodeFromFindings` convenience, the O(1) Get/Has/Deregister
+lookup story (O(1) `Get`/`Has` ID index; `Deregister` O(n) by design), the
+immutable `RuleSet` (`ruleset.go`), and the fifth example
+(`examples/cli-triage`). Declined with rationale: `RuleFunc` generics
+(`docs/decisions/2026-11-19_rulefunc-generics-evaluation.md`) and SDK-level
+fix application (ADR 0002, `docs/decisions/2026-11-19_rule-fix-representation.md`).
+
 Raw ideas:
 
-- A `Filter` type for severity/category-based finding filtering
-- `NewRegistryFromRules(rules []Rule) *Registry` constructor for pre-built slices
-- `Category.All()` — return all built-in category values
-- A typed `RuleSet` wrapper around `[]Rule` for consumers that don't want a
-  mutex'd registry
-- `ExitCodeFromFindings([]Finding) int` convenience that skips building a Report
-- `map[string]int` index alongside the rules slice for O(1) Get/Has/Deregister
-  (today all three are O(n) linear scans; fine for <100 rules, quadratic if a
-  consumer calls Has in a hot loop at scale)
-- Evaluate whether `RuleFunc` should use generics for type-safe rule definitions
+- Rule-level fix DECLARATION example (ADR 0002's GO half, TODO_LIST #28):
+  `WithEdits` + `FixStrategyDirect` in the oops example, README host-side
+  application pointers
+- CoverageReporter adoption wave at consumers (TODO_LIST #29)
 
 ### 2. Consumer adoption (the reason this SDK exists)
 
@@ -35,10 +40,18 @@ deliberate adapters. Per-repo evidence and the refresh procedure live in
 
 Raw ideas:
 
-- Full migration of `go-structure-linter` to native `linter.RuleFunc` rules
-  (its rule-level adapter is permanent by its own ADR-003; this idea is about
-  going further than that ADR wants)
+- ~~Full migration of `go-structure-linter` to native `linter.RuleFunc` rules~~
+  RETIRED 2026-11-19: `go-structure-linter`'s own ADR-003 makes its rule-level
+  adapter permanent — this idea proposed overriding a decision that repo
+  already made; the converter-deletion claim it served is already verified at
+  source level without it (ADOPTION 2026-10-11)
 - Spread the SDK to the ~31 repos still on older `go-finding` releases
+- When `go-compliance` core tags its first release (v0.1) and a standalone
+  (non-BuildFlow) linter wants fleet visibility, add a short docs note:
+  `compliance.Record` with
+  `GateFindings{"lint": len(report.Findings)}` derived from `ExitCodeFromReport`
+  — docs-only, never a dependency (from the 2026-11-19 libs review,
+  `docs/review/libs/go-compliance.md`)
 - A `cmd/` directory with a production CLI binary wrapping the registry
   (`--enable`/`--disable` flag parsing, `--format` text/JSON/SARIF) — see the
   resolved Q3 for why this is parked
@@ -82,6 +95,20 @@ Raw ideas:
 - Confirm `Registry.Register`'s panic-on-duplicate is the right contract for a
   library (panics in libraries are sometimes controversial; once consumers
   exist, this cannot be reversed without a breaking change)
+- **OptIn coverage forwarding:** `OptIn` wraps the `RuleFunc` VALUE, so an
+  opt-in rule cannot carry `CoverageReporter` through the wrapper (the
+  cli-triage example documents the caveat; opt-in rules stay coverage-silent).
+  If a consumer needs opt-in rules WITH coverage evidence, design a
+  pointer-preserving `OptIn` variant — additive API, needs a real consumer
+  first (2026-11-19 fleet adoption surfaced it; #29).
+- **SARIF output lane:** the parked `cmd/` sketch mentions `--format`
+  text/JSON/SARIF; SARIF as an output format for the report layer is a
+  standalone idea until a consumer asks.
+- **Coverage-accumulation doc pin:** go-finding's `Summary.FilesScanned`
+  accumulates per-rule counts (N rules × F files), pinned by cmdguard/lint and
+  go-humanize-linter tests after the 2026-11-19 fleet adoption — surface the
+  semantic in DOMAIN_LANGUAGE's borrowed-vocabulary section if it ever reads
+  as a unique-file count to a consumer (also TODO #40).
 
 ## Open questions
 
